@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1a1018">
+<title>There's no party without a cake</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Patrick+Hand+SC&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@ably/pubsub-device@3/dist/cdn/ably.min.js"></script>
+<style>
+  html,body{margin:0;height:100%;background:#1a1018;overflow:hidden;color:#fbeec6;
+    font-family:"Patrick Hand SC","Comic Sans MS",cursive;-webkit-user-select:none;user-select:none;
+    -webkit-tap-highlight-color:transparent}
+  canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+  .layer{position:fixed;left:0;right:0;text-align:center;pointer-events:none}
+  #landing{top:0;bottom:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:5vh;transition:opacity 1.2s, transform 1.6s cubic-bezier(.5,0,.2,1)}
+  #landing.gone{opacity:0;transform:translateY(-14vh)}
+  :root{--ibg:#f4ecd8;--ink:#17694a;--acc:#ef4b3c;--btn:#f59ac8;--btxt:#2b2f6b;--bsh:#ef4b3c}
+  #intro{position:fixed;inset:0;background-color:var(--ibg);background-size:300px 300px;pointer-events:none;
+    transition:opacity 1.5s ease .2s}
+  #intro.gone{opacity:0}
+  #title{font-size:clamp(38px,11.5vw,78px);line-height:1.08;letter-spacing:.07em;padding:0 6vw;color:var(--ink)}
+  #title span{display:inline-block;opacity:0;transform:translateY(16px) rotate(-3deg);
+    animation:word .9s cubic-bezier(.3,1.4,.5,1) forwards}
+  @keyframes word{to{opacity:1;transform:none}}
+  #title .pink{color:var(--acc)}
+  #start{pointer-events:auto;font:inherit;font-size:clamp(22px,6vw,32px);letter-spacing:.06em;color:var(--btxt);background:var(--btn);
+    border:0;border-radius:999px;padding:.35em 1.1em;box-shadow:4px 4px 0 var(--bsh);
+    opacity:0;animation:word .8s 2.6s forwards}
+  #start:active{transform:translate(3px,3px)!important;box-shadow:1px 1px 0 var(--bsh)}
+  #msg{top:auto;bottom:calc(max(5%,calc(env(safe-area-inset-bottom) + 12px)) + 86px);opacity:0;transform:translateY(14px) scale(.95);transition:opacity .9s,transform .9s}
+  #msg.show{opacity:1;transform:none}
+  #msg b{display:block;font-weight:400;font-size:clamp(44px,13vw,86px);letter-spacing:.05em;color:#f59ac8;
+    text-shadow:3px 3px 0 #2b2f6b}
+  #msg span{display:block;margin-top:6px;font-size:clamp(22px,6.5vw,34px);color:#2b2f6b;letter-spacing:.05em;text-shadow:1px 1px 0 rgba(251,243,226,.7)}
+  #status{position:fixed;top:max(10px,env(safe-area-inset-top));left:10px;z-index:5;display:flex;flex-direction:column;gap:4px;
+    font:600 12px/1.2 system-ui,-apple-system,"Segoe UI",Arial,sans-serif;color:#f6eadf;cursor:pointer}
+  #status .pill{display:flex;align-items:center;gap:6px;background:rgba(20,10,18,.55);border-radius:999px;padding:5px 10px;
+    -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);width:max-content}
+  #status i{width:9px;height:9px;border-radius:50%;background:#888;flex:none}
+  #status i.ok{background:#5fd18a}#status i.warn{background:#f2c14e}#status i.bad{background:#ff6b6b}
+  #status .pill.flash{background:rgba(95,209,138,.55)}
+  #status.mini .pill:not(:first-child){display:none}
+  #status.mini .pill span{display:none}
+  #status.hidden{display:none}
+  #wishUI{position:fixed;left:0;right:0;bottom:max(16px,calc(env(safe-area-inset-bottom) + 8px));display:flex;flex-direction:column;
+    align-items:center;gap:12px;pointer-events:none;z-index:3}
+  .pbtn,.wish{font:inherit;border:0;border-radius:999px;letter-spacing:.06em;cursor:pointer;-webkit-tap-highlight-color:transparent}
+  .pbtn{font-size:clamp(32px,9.5vw,48px);padding:.32em 1.3em;background:#f59ac8;color:#2b2f6b;box-shadow:4px 4px 0 #ef4b3c}
+  .pbtn:active,.wish:active{transform:translate(3px,3px)}
+  #wishes{position:absolute;left:0;right:0;bottom:0;display:flex;flex-direction:column;align-items:center;gap:12px}
+  .wtitle{font-size:clamp(26px,7.5vw,38px);color:#fbf3e2;letter-spacing:.07em;text-shadow:2px 2px 0 rgba(0,0,0,.35);margin-bottom:2px}
+  .wish{display:flex;align-items:center;gap:.5em;min-width:min(78vw,330px);justify-content:center;font-size:clamp(22px,6.4vw,30px);
+    padding:.28em 1em;background:#fbf3e2;color:#2b2f6b}
+  .wish:nth-of-type(1){box-shadow:4px 4px 0 #f7cf3d}.wish:nth-of-type(2){box-shadow:4px 4px 0 #f59ac8}.wish:nth-of-type(3){box-shadow:4px 4px 0 #2a9d7c}
+  .wish span{font-size:.9em}
+  #wishBtn,#wishes{opacity:0;transform:translateY(24px);transition:opacity .6s,transform .6s cubic-bezier(.3,1.4,.5,1);visibility:hidden}
+  #wishBtn.on,#wishes.on{opacity:1;transform:none;visibility:visible;pointer-events:auto}
+  #wishes.on .wish{animation:word .6s cubic-bezier(.3,1.4,.5,1) backwards}
+  #wishes.on .wish:nth-of-type(2){animation-delay:.12s}#wishes.on .wish:nth-of-type(3){animation-delay:.24s}
+  #guide{top:auto;bottom:max(18px,calc(env(safe-area-inset-bottom) + 10px));z-index:3}
+  .gcard{position:absolute;left:50%;bottom:0;width:min(88vw,380px);transform:translate(-50%,24px);opacity:0;visibility:hidden;
+    transition:opacity .6s,transform .6s cubic-bezier(.3,1.4,.5,1);background:#fbf3e2;color:#2b2f6b;border-radius:28px;padding:16px 18px 18px;
+    box-shadow:5px 5px 0 #ef4b3c;letter-spacing:.05em}
+  .gcard.on{opacity:1;visibility:visible;transform:translate(-50%,0)}
+  .gcard b{display:block;font-weight:400;font-size:clamp(26px,7.6vw,36px);line-height:1.1}
+  .gcard span{display:block;font-size:clamp(17px,4.8vw,22px);opacity:.75;margin-top:4px}
+  #gPress{box-shadow:5px 5px 0 #2a9d7c}
+  .bar{display:block;height:8px;border-radius:99px;background:rgba(43,47,107,.15);margin:12px auto 0;width:70%;overflow:hidden}
+  .bar i{display:block;height:100%;width:0;background:#f59ac8;border-radius:99px}
+  #gPlace.on .bar i{animation:fillbar var(--place,6s) linear forwards}
+  @keyframes fillbar{to{width:100%}}
+  .ring{display:block;width:34px;height:34px;margin:12px auto 0;border-radius:50%;background:#ef4b3c;box-shadow:0 5px 0 #a8271d;
+    animation:press 1.1s ease-in-out infinite}
+  @keyframes press{0%,60%,100%{transform:translateY(0);box-shadow:0 5px 0 #a8271d}30%{transform:translateY(4px);box-shadow:0 1px 0 #a8271d}}
+  #count{position:fixed;left:0;right:0;top:38%;text-align:center;font-size:clamp(90px,30vw,180px);color:#fbf3e2;
+    text-shadow:5px 5px 0 #ef4b3c;pointer-events:none;opacity:0;z-index:3}
+  #count.on{animation:pop .85s ease-out forwards}
+  @keyframes pop{0%{opacity:0;transform:scale(.4)}25%{opacity:1;transform:scale(1.1)}70%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(.9)}}
+  #demo{position:fixed;top:max(10px,env(safe-area-inset-top));right:10px;flex-direction:column;display:none;gap:8px;z-index:6}
+  #demo button{font:inherit;font-size:16px;padding:4px 14px;border-radius:999px;border:0;background:#f4ecd8;color:#2b2f6b;
+    box-shadow:3px 3px 0 #2a9d7c}
+  /* ---------- landscape: cake on the left, everything you read or press on the right ---------- */
+  @media (orientation:landscape) and (min-aspect-ratio:23/20){
+    #wishUI{top:0;bottom:0;left:50%;right:0;display:grid;place-items:center}
+    #wishUI>*{grid-area:1/1}
+    #wishes{position:static;gap:10px}
+    .wtitle{font-size:clamp(24px,7.5vh,36px)}
+    .wish{min-width:min(40vw,330px);font-size:clamp(19px,6vh,28px)}
+    .pbtn{font-size:clamp(26px,8.5vh,40px)}
+    #guide{top:0;bottom:0;left:50%;right:0}
+    .gcard{left:50%;top:50%;bottom:auto;width:min(40vw,360px);transform:translate(-50%,-40%)}
+    .gcard.on{transform:translate(-50%,-50%)}
+    .gcard b{font-size:clamp(22px,7vh,34px)}
+    .gcard span{font-size:clamp(15px,4.6vh,21px)}
+    #msg{left:50%;right:0;top:12%;bottom:auto}
+    #msg b{font-size:clamp(32px,11vh,62px)}
+    #msg span{font-size:clamp(18px,5.5vh,28px)}
+    #title{font-size:clamp(34px,11vh,72px)}
+    #start{font-size:clamp(20px,6.5vh,30px)}
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="intro"></div>
+<div id="landing" class="layer">
+  <div id="title"><span style="animation-delay:.3s">There's</span> <span style="animation-delay:.6s">no</span>
+    <span class="pink" style="animation-delay:.9s">party</span><br><span style="animation-delay:1.3s">without</span>
+    <span style="animation-delay:1.6s">a</span> <span class="pink" style="animation-delay:1.9s">cake</span></div>
+  <button id="start">Make a wish</button>
+</div>
+<div id="msg" class="layer"><b>Happy birthday!</b><span id="cap"></span></div>
+<div id="status" class="hidden" title="tap to make smaller / bigger">
+  <div class="pill"><i id="sAbly"></i><i id="sBit"></i><span id="sSum">connecting…</span></div>
+  <div class="pill"><i id="sAbly2"></i><span id="sAblyT">Internet (Ably): connecting…</span></div>
+  <div class="pill"><i id="sBit2"></i><span id="sBitT">micro:bit: waiting for the laptop…</span></div>
+  <div class="pill" id="sLastP"><span id="sLast">nothing received yet</span></div>
+</div>
+<div id="wishUI">
+  <button id="wishBtn" class="pbtn">Make your wish</button>
+  <div id="wishes">
+    <div class="wtitle">Make your wish</div>
+    <button class="wish" data-w="rich">Get rich</button>
+    <button class="wish" data-w="young">Stay young forever</button>
+    <button class="wish" data-w="cake">More cake</button>
+  </div>
+</div>
+<div id="count"></div>
+<div id="guide" class="layer">
+  <div class="gcard" id="gPlace"><b>Place your phone on the stand</b><span>Lean it back and let go</span><i class="bar"><i></i></i></div>
+  <div class="gcard" id="gPress"><b>Press the button</b><span>and blow out the candles</span><i class="ring"></i></div>
+</div>
+<div id="demo"><button id="bBlow">BLOW</button><button id="bDone">DONE</button></div>
+
+<script>
+/* ============================================================================
+   SETTINGS — paste the LIMITED "phones" Ably key here (never the Root key)
+   ========================================================================== */
+const ABLY_KEY = 'Gw0pYg.VkmDbA:GJK_tqU1JOpTeqKaOF0MzyiVZAZLrFtfXgkcPh5X1Y8';
+const CHANNEL  = 'exhibit:cake';
+/* Address options:  ?from=left|right|top|bottom  (side the fan blows FROM)
+                     ?demo   test without Ably / hardware (shows BLOW / DONE buttons) */
+</script>
+
+<script>
+(() => {
+const cv=document.getElementById('c'), ctx=cv.getContext('2d');
+const Q=new URLSearchParams(location.search);
+const DEMO=Q.has('demo');
+const DIR=({left:[1,0],right:[-1,0],top:[0,1],bottom:[0,-1]})[Q.get('from')||'left']||[1,0];
+
+// ---- tunables ---------------------------------------------------------------
+const BURN_RATE=1.8, RELIGHT_AFTER=10, PARTIAL_RELIGHT=3, SAFETY_CALM=9000;
+// -----------------------------------------------------------------------------
+
+const INK='#6b3326';
+const rnd=(a,b)=>a+Math.random()*(b-a);
+const ease=x=>1-Math.pow(1-x,3);
+const easeBack=x=>{const c1=1.3,c3=c1+1;return 1+c3*Math.pow(x-1,3)+c1*Math.pow(x-1,2);};
+
+let W=0,H=0,DPR=1,k=1,L={};
+let t=0,wind=0,blowing=false,blowTimer=null,glow=0,flick=0;
+let stage='landing', stageT=0, calmT=0, celebrated=false, relighting=false;
+let twist=null, party=0, partyTarget=0;
+const coins=[];
+const smoke=[],streaks=[],confetti=[],sparks=[];
+const bg=document.createElement('canvas'), bgx=bg.getContext('2d');
+const spr=document.createElement('canvas'), sx=spr.getContext('2d');          // cake behind the candles
+const sprF=document.createElement('canvas'), sfx=sprF.getContext('2d');       // berries, meringues and rim in front
+const candleC=[0,1,2].map(()=>{const c=document.createElement('canvas');return {c,g:c.getContext('2d')};});
+
+const CANDLES=[
+  {u:-0.46,v:-0.30,hf:0.40,stripe:'#8f97e6'},
+  {u: 0.00,v:-0.42,hf:0.47,stripe:'#f7cf3d'},
+  {u: 0.46,v:-0.30,hf:0.40,stripe:'#3db07c'},
+].map(c=>({...c,p:rnd(0,100),vuln:rnd(0.5,1),lit:false,health:1,size:0,lean:0,fl:0,stretch:1,smokeT:0,sink:0}));
+const N=CANDLES.length;
+
+// stable random decoration
+const drupe=[];  // raspberry drupelets (normalized)
+for(let r=0;r<5;r++){const n=[3,4,4,3,2][r];for(let i=0;i<n;i++)drupe.push([(i-(n-1)/2)*0.62+(r%2?0.05:-0.05),-0.95+r*0.5]);}
+const tableBits=Array.from({length:14},()=>({x:Math.random(),y:Math.random(),star:Math.random()<0.4,
+  c:['#f7cf4a','#ff9cc0','#c8a8f0','#f7cf4a'][(Math.random()*4)|0],s:rnd(0.7,1.2),r:rnd(0,1)}));
+
+// ============================================================ riso / screen-print style
+// Flat colour layers, contrasting line work inside the shapes, grainy ink with
+// paper showing through, paper speckles. Volume comes from line density and a
+// second flat tone, not from smooth gradients.
+const P={paper:'#f4ecd8',paper2:'#ede0c6',cream:'#fbf3e2',pink:'#f59ac8',pinkD:'#e27bb4',pinkL:'#f7b6d8',
+  red:'#ef4b3c',redD:'#c8352c',teal:'#2a9d7c',tealD:'#1b7a5f',green:'#17694a',lilac:'#8f97e6',lilacD:'#6c72c7',
+  navy:'#2b2f6b',yellow:'#f7cf3d',olive:'#7f9b4b',
+  sky:'#8fd3f7',skyD:'#5eb0e4',skyLine:'#3f86bf',cloth:'#fbf8f1',clothD:'#e6e6ee'};
+let _seed=1;const srand=()=>{_seed=(_seed*16807)%2147483647;return (_seed-1)/2147483646;};
+const sr=(a,b)=>a+srand()*(b-a);
+function makeRiso(){
+  const c=document.createElement('canvas');c.width=c.height=220;const g=c.getContext('2d');
+  const im=g.createImageData(220,220);
+  for(let i=0;i<im.data.length;i+=4){const r=Math.random();
+    if(r<0.09){im.data[i]=246;im.data[i+1]=238;im.data[i+2]=220;im.data[i+3]=60+Math.random()*110;}   // paper showing through
+    else if(r<0.12){im.data[i]=40;im.data[i+1]=25;im.data[i+2]=60;im.data[i+3]=25+Math.random()*40;}   // ink clumps
+  }
+  g.putImageData(im,0,0);return c;
+}
+const RISO=makeRiso();
+function riso(g,c){g.save();g.setTransform(1,0,0,1,0,0);g.globalCompositeOperation='source-atop';
+  g.fillStyle=g.createPattern(RISO,'repeat');g.fillRect(0,0,c.width,c.height);g.restore();}
+function ellipsePath(x,y,rx,ry){const p=new Path2D();p.ellipse(x,y,rx,ry,0,0,Math.PI*2);return p;}
+function fill(g,p,col){g.fillStyle=col;g.fill(p);}
+// a set of hand-drawn strokes, slightly off-register like a second print layer
+function strokes(g,clip,segs,col,w){
+  g.save();if(clip)g.clip(clip);g.translate(0.7*k,0.5*k);
+  g.strokeStyle=col;g.lineWidth=w*k;g.lineCap='round';g.lineJoin='round';
+  for(const s of segs){g.beginPath();g.moveTo(s[0],s[1]);
+    if(s.length===6)g.quadraticCurveTo(s[4],s[5],s[2],s[3]);else g.lineTo(s[2],s[3]);g.stroke();}
+  g.restore();
+}
+// a second flat tone on the shadow side of a cylinder, with a wobbly edge
+function shadeBand(g,clip,cx,rx,y0,y1,col,from=0.5){
+  g.save();g.clip(clip);g.fillStyle=col;g.beginPath();
+  const x0=cx+rx*from;g.moveTo(cx+rx*1.2,y0-50);g.lineTo(x0,y0-50);
+  for(let y=y0-50;y<=y1+50;y+=10*k)g.lineTo(x0+Math.sin(y*0.05)*3*k,y);
+  g.lineTo(cx+rx*1.2,y1+50);g.closePath();g.fill();g.restore();
+}
+
+// ============================================================ layout
+function layout(){
+  DPR=Math.min(window.devicePixelRatio||1,2);W=innerWidth;H=innerHeight;
+  for(const c of [cv,bg,spr,sprF,...candleC.map(o=>o.c)]){c.width=W*DPR;c.height=H*DPR;}
+  for(const g of [ctx,bgx,sx,sfx,...candleC.map(o=>o.g)]) g.setTransform(DPR,0,0,DPR,0,0);
+  // portrait: cake in the middle, texts underneath.  landscape: cake on the left, texts on the right
+  const land=W>H*1.15;
+  const cw=land?Math.min(W*0.36,H*0.54):Math.min(W*0.72,H*0.42);k=cw/290;
+  const rx=cw/2,ry=cw*0.16,cakeH=cw*0.48,bot=land?H*0.12+cw*1.08:H*0.61,top=bot-cakeH;
+  L={cx:land?W*0.29:W/2,cw,rx,ry,cakeH,bot,top,tableY:land?bot+cw*0.2:H*0.735,footY:bot+cw*0.43,land};
+  for(const c of CANDLES){c.x=L.cx+c.u*rx*0.8;c.y=top+c.v*ry*0.8;c.h=cw*c.hf;c.w=cw*0.056;
+    c.tipX=c.x;c.tipY=c.y-c.h;}
+  drawBackground();drawCake();
+}
+
+// ============================================================ background (paper wall + table)
+function drawBackground(){
+  const g=bgx;_seed=7;
+  g.fillStyle=P.paper;g.fillRect(0,0,W,H);
+  // table: a white tablecloth — soft fold lines, a woven texture and a lace edge
+  const tp=new Path2D();tp.ellipse(W*0.55,L.tableY+W*1.05,W*1.25,W*1.08,0,0,Math.PI*2);
+  fill(g,tp,P.cloth);
+  g.save();g.clip(tp);
+  fill(g,ellipsePath(W*0.95,H*1.02,W*0.7,(H-L.tableY)*0.9),'#f1f0f3');           // a second, shaded tone
+  g.restore();
+  let segs=[];
+  for(let i=0;i<9;i++){const x0=sr(-0.1,1.1)*W,y0=L.tableY+sr(0.02,0.15)*(H-L.tableY),x1=x0+sr(-0.15,0.15)*W;
+    segs.push([x0,y0,x1,H+10,(x0+x1)/2+sr(-20,20)*k,(y0+H)/2]);}                     // folds
+  strokes(g,tp,segs,'rgba(143,151,230,.2)',1.4);
+  segs=[];for(let i=0;i<160;i++){const x=sr(0,1)*W,y=L.tableY+sr(0,1)*(H-L.tableY),l=sr(3,6)*k;segs.push([x,y,x+l,y]);}
+  strokes(g,tp,segs,'rgba(143,151,230,.22)',1);                                  // weave
+  // lace edge along the front of the table top
+  g.save();g.clip(tp);g.fillStyle='rgba(143,151,230,.35)';
+  for(let x=-10;x<W+10;x+=9*k){const yy=L.tableY+(W*1.08)*(1-Math.sqrt(Math.max(0,1-((x-W*0.55)/(W*1.25))**2)))+W*0.0;
+    g.beginPath();g.arc(x,yy+7*k,2.2*k,0,7);g.fill();}
+  g.restore();
+  g.save();g.clip(tp);fill(g,ellipsePath(L.cx+L.cw*0.05,L.footY+L.cw*0.03,L.cw*0.44,L.cw*0.08),P.clothD);g.restore(); // stand shadow
+  riso(g,bg);
+  // paper speckles (like the prints)
+  for(let i=0;i<Math.round(W*H/2600);i++){g.fillStyle=[P.olive,P.red,P.yellow,P.green][(srand()*4)|0];g.globalAlpha=sr(0.35,0.8);
+    g.beginPath();g.arc(srand()*W,srand()*H,sr(0.6,1.5)*k,0,7);g.fill();}
+  g.globalAlpha=1;
+}
+
+// ============================================================ cake sprite
+function drawCake(){
+  const g=sx,{cx,cw,rx,ry,cakeH,bot,top,footY}=L;
+  g.clearRect(0,0,W,H);_seed=42;
+  // ---------------- stand (light blue)
+  const plateY=bot+ry*0.35,prx=rx*1.3,pry=ry*1.32,th=cw*0.05,neckTop=plateY+th+pry*0.6;
+  let p=ellipsePath(cx,footY,cw*0.25,cw*0.065);fill(g,p,P.skyD);
+  p=new Path2D();p.moveTo(cx-cw*0.055,neckTop);
+  p.bezierCurveTo(cx-cw*0.05,footY-cw*0.12,cx-cw*0.18,footY-cw*0.05,cx-cw*0.22,footY-cw*0.012);
+  p.quadraticCurveTo(cx,footY+cw*0.03,cx+cw*0.22,footY-cw*0.012);
+  p.bezierCurveTo(cx+cw*0.18,footY-cw*0.05,cx+cw*0.05,footY-cw*0.12,cx+cw*0.055,neckTop);p.closePath();
+  fill(g,p,P.sky);shadeBand(g,p,cx,cw*0.22,neckTop,footY+cw*0.05,P.skyD,0.25);
+  let segs=[];for(let i=0;i<9;i++){const a=Math.PI*(i+0.5)/9,x0=cx+Math.cos(a)*cw*0.05,x1=cx+Math.cos(a)*cw*0.2;
+    segs.push([x0,neckTop+cw*0.03,x1,footY-cw*0.02,x0+(x1-x0)*0.2,footY-cw*0.1]);}
+  strokes(g,p,segs,P.skyLine,1.4);
+  const scal=a=>1+0.025*Math.cos(a*20);
+  p=new Path2D();
+  for(let i=0;i<=120;i++){const a=i/120*Math.PI;const x=cx+Math.cos(a)*prx*scal(a),y=plateY+th+Math.sin(a)*pry*scal(a);i?p.lineTo(x,y):p.moveTo(x,y);}
+  p.lineTo(cx-prx*scal(Math.PI),plateY);
+  for(let i=120;i>=0;i--){const a=i/120*Math.PI;p.lineTo(cx+Math.cos(a)*prx*scal(a),plateY+Math.sin(a)*pry*scal(a));}
+  p.closePath();fill(g,p,P.skyD);
+  segs=[];for(let i=0;i<26;i++){const a=Math.PI*(i+0.5)/26,x=cx+Math.cos(a)*prx,y=plateY+Math.sin(a)*pry;segs.push([x,y+th*0.25,x,y+th*0.8]);}
+  strokes(g,p,segs,P.skyLine,1.6);
+  p=new Path2D();
+  for(let i=0;i<=240;i++){const a=i/240*Math.PI*2;const x=cx+Math.cos(a)*prx*scal(a),y=plateY+Math.sin(a)*pry*scal(a);i?p.lineTo(x,y):p.moveTo(x,y);}
+  p.closePath();fill(g,p,P.sky);
+  g.fillStyle=P.cream;for(let a=0.1;a<Math.PI;a+=0.18){g.beginPath();g.ellipse(cx+Math.cos(a)*prx*0.9,plateY+Math.sin(a)*pry*0.9,2.3*k*Math.max(.4,Math.sin(a)),1.9*k,0,0,7);g.fill();}
+
+  // ---------------- cake body: pink, red lines get denser towards the sides (that is the roundness)
+  p=new Path2D();p.moveTo(cx-rx,top);p.lineTo(cx-rx,bot);p.ellipse(cx,bot,rx,ry,0,Math.PI,0,true);
+  p.lineTo(cx+rx,top);p.ellipse(cx,top,rx,ry,0,0,Math.PI,true);p.closePath();
+  const body=p;fill(g,body,P.pink);shadeBand(g,body,cx,rx,top-ry,bot+ry,P.pinkD,0.52);
+  segs=[];const NL=34;
+  for(let i=0;i<NL;i++){const a=Math.PI*(i+sr(0.3,0.7))/NL,x=cx+Math.cos(a)*rx,s=Math.sin(a);
+    const yt=top+s*ry, yb=bot+s*ry;
+    if(srand()<0.85)segs.push([x,yt+cakeH*sr(0.42,0.52),x+sr(-1,1)*k,yb-cakeH*sr(0.04,0.2)]);
+    if(srand()<0.5)segs.push([x,yt+cakeH*sr(0.1,0.14),x,yt+cakeH*sr(0.2,0.26)]);}
+  strokes(g,body,segs,P.red,1.5);
+  // cream swags with red beads
+  const base=a=>top+Math.sin(a)*ry+cakeH*0.3, drop=cakeH*0.17, anchors=[];
+  for(let j=0;j<=5;j++)anchors.push(j*Math.PI/5);
+  const swag=new Path2D();
+  for(let j=0;j<anchors.length-1;j++){const a0=anchors[j],a1=anchors[j+1];
+    for(let i=0;i<=18;i++){const s=i/18,a=a0+(a1-a0)*s;const x=cx+Math.cos(a)*rx,y=base(a)+drop*Math.sin(Math.PI*s)*(0.35+0.65*Math.sin(a));
+      i?swag.lineTo(x,y):swag.moveTo(x,y);}}
+  g.save();g.clip(body);g.lineCap='round';g.lineJoin='round';
+  g.strokeStyle=P.cream;g.lineWidth=cw*0.034;g.stroke(swag);
+  g.translate(0.7*k,cw*0.008);g.strokeStyle='rgba(143,151,230,.7)';g.lineWidth=1.2*k;g.stroke(swag);g.restore();
+  for(const a of anchors){if(Math.sin(a)<0.12)continue;const x=cx+Math.cos(a)*rx*0.99,y=base(a);
+    fill(g,ellipsePath(x,y,cw*0.02*Math.max(.5,Math.sin(a)),cw*0.02),P.red);
+    fill(g,ellipsePath(x-cw*0.006,y-cw*0.006,cw*0.005,cw*0.005),P.cream);}
+  // bottom border: cream piping with little red marks
+  for(let a=Math.PI-0.02;a>0;a-=0.13){const x=cx+Math.cos(a)*rx,y=bot+Math.sin(a)*ry,sx2=Math.max(.45,Math.sin(a));
+    fill(g,ellipsePath(x,y,cw*0.05*sx2,cw*0.038),P.cream);
+    strokes(g,null,[[x-cw*0.02*sx2,y-cw*0.012,x+cw*0.012*sx2,y+cw*0.016,x-cw*0.012*sx2,y+cw*0.012]],P.red,1.3);}
+
+  // ---------------- top: red, with cream dashes (like the flower centres)
+  const topP=ellipsePath(cx,top,rx*0.99,ry*0.99);fill(g,topP,P.cream);
+  g.save();g.clip(topP);fill(g,ellipsePath(cx+rx*0.2,top+ry*0.15,rx*0.8,ry*0.75),'#f3e2c8');g.restore();
+  segs=[];for(let i=0;i<90;i++){const u=sr(-1,1),v=sr(-1,1);if(u*u+v*v>0.85)continue;
+    const x=cx+u*rx,y=top+v*ry,a=sr(0,Math.PI),l=sr(2,3.5)*k;segs.push([x,y,x+Math.cos(a)*l,y+Math.sin(a)*l*0.6]);}
+  strokes(g,topP,segs.slice(0,30),P.lilac,1.6);strokes(g,topP,segs.slice(30,60),P.red,1.6);strokes(g,topP,segs.slice(60),P.teal,1.6);
+
+  // ---------------- pink piped rim (petal-like), back half first
+  const bumps=[];for(let i=0;i<24;i++)bumps.push(i/24*Math.PI*2+0.07);
+  const bump=(a,gg=g)=>{const g=gg;const x=cx+Math.cos(a)*rx*0.93,y=top+Math.sin(a)*ry*0.93,r=cw*0.056;
+    const pp=ellipsePath(x,y,r,r*0.8);fill(g,pp,P.pink);
+    g.save();g.clip(pp);fill(g,ellipsePath(x+r*0.35,y+r*0.25,r*0.8,r*0.7),P.pinkD);g.restore();
+    strokes(g,pp,[[x-r*0.5,y-r*0.1,x+r*0.2,y+r*0.6,x-r*0.3,y+r*0.4],[x-r*0.1,y-r*0.5,x+r*0.6,y+r*0.3,x+r*0.3,y-r*0.2]],P.red,1.3);};
+  bumps.filter(a=>Math.sin(a)<0).sort((a,b)=>Math.sin(a)-Math.sin(b)).forEach(a=>bump(a,g));
+
+  // ---------------- items on top, back to front
+  // candles go on their own layers (so they can move); everything in front of them on the front layer
+  const items=[];
+  CANDLES.forEach((c,i)=>items.push({y:c.y,candle:i}));
+  for(const [u,v] of [[-0.42,0.32],[0,0.45],[0.42,0.32]]){const x=cx+u*rx*0.8,y=top+v*ry*0.8;
+    items.push({y,f:gg=>{meringue(gg,x,y+cw*0.012,cw*0.07);berry(gg,x,y-cw*0.02,cw*0.06);}});}
+  for(const [u,v] of [[-0.74,0.0],[-0.22,0.05],[0.22,0.05],[0.74,0.0],[-0.2,-0.5],[0.22,-0.52]]){
+    const x=cx+u*rx*0.8,y=top+v*ry*0.8;items.push({y,f:gg=>meringue(gg,x,y,cw*0.045)});}
+  const gf=sfx;gf.clearRect(0,0,W,H);candleC.forEach(o=>o.g.clearRect(0,0,W,H));
+  let front=false;
+  for(const it of items.sort((a,b)=>a.y-b.y)){
+    if(it.candle!=null){front=true;drawCandle(candleC[it.candle].g,CANDLES[it.candle]);}
+    else it.f(front?gf:g);}
+  bumps.filter(a=>Math.sin(a)>=0).sort((a,b)=>Math.sin(a)-Math.sin(b)).forEach(a=>bump(a,gf));
+
+  riso(g,spr);riso(gf,sprF);candleC.forEach(o=>riso(o.g,o.c));
+}
+function meringue(g,x,y,s){
+  const p=new Path2D();p.moveTo(x-s*0.6,y);p.quadraticCurveTo(x-s*0.6,y-s*0.5,x-s*0.1,y-s*0.75);
+  p.quadraticCurveTo(x+s*0.05,y-s*1.05,x+s*0.02,y-s*1.25);p.quadraticCurveTo(x+s*0.35,y-s*0.8,x+s*0.6,y-s*0.15);
+  p.quadraticCurveTo(x+s*0.6,y+s*0.25,x,y+s*0.25);p.quadraticCurveTo(x-s*0.6,y+s*0.25,x-s*0.6,y);p.closePath();
+  fill(g,p,P.cream);
+  strokes(g,p,[[x-s*0.45,y-s*0.05,x+s*0.05,y-s*1.0,x-s*0.1,y-s*0.5],[x+s*0.05,y+s*0.15,x+s*0.45,y-s*0.4,x+s*0.35,y]],P.lilac,1.3);
+}
+function berry(g,x,y,R){   // raspberry, printed like a flower centre: red dome + cream dashes
+  const p=new Path2D();p.moveTo(x-R,y+R*0.4);p.bezierCurveTo(x-R*1.05,y-R*0.9,x+R*1.05,y-R*0.9,x+R,y+R*0.4);
+  p.quadraticCurveTo(x,y+R*0.85,x-R,y+R*0.4);p.closePath();
+  fill(g,p,P.red);g.save();g.clip(p);fill(g,ellipsePath(x+R*0.45,y+R*0.2,R*0.7,R*0.9),P.redD);g.restore();
+  const segs=[];for(let r=0;r<4;r++)for(let i=0;i<6;i++){const u=(i-2.5)/3*(0.6+r*0.12),v=-0.55+r*0.32;
+    const px=x+u*R,py=y+v*R;segs.push([px,py,px+0.4*k,py+R*0.16]);}
+  strokes(g,p,segs,P.cream,1.4);
+}
+function drawCandle(g,c){
+  const {x,y,w,h}=c,lx=x-w/2,ty=y-h,ry=w*0.28;
+  fill(g,ellipsePath(x+w*0.35,y+ry*0.2,w*0.8,ry*1.1),P.redD);
+  const p=new Path2D();p.moveTo(lx,ty);p.lineTo(lx,y);p.ellipse(x,y,w/2,ry,0,Math.PI,0,true);p.lineTo(lx+w,ty);
+  p.ellipse(x,ty,w/2,ry,0,0,Math.PI,true);p.closePath();
+  g.save();g.clip(p);g.fillStyle=P.cream;g.fillRect(lx-2,ty-ry-2,w+4,h+ry*2+4);
+  g.strokeStyle=c.stripe;g.lineWidth=w*0.42;g.lineCap='butt';
+  for(let s=-w;s<h+w*2;s+=w*1.05){g.beginPath();g.moveTo(lx-2,ty+s);g.lineTo(lx+w+2,ty+s-w*0.75);g.stroke();}
+  g.fillStyle='rgba(43,47,107,.22)';g.fillRect(x+w*0.18,ty-ry,w,h+ry*2);
+  g.restore();
+  strokes(g,p,[[x+w*0.38,ty+w*0.3,x+w*0.38,y-w*0.2]],P.navy,1);
+  fill(g,ellipsePath(x,ty,w/2,ry),P.cream);
+}
+
+// ============================================================ flames & light
+function wickTop(c,dy){return [c.tipX+c.lean*L.cw*0.008,c.tipY+dy+(c.sink||0)-L.cw*0.022];}
+function drawWick(c,dy){
+  if(c.sink>2)return;
+  const [wx,wy]=wickTop(c,dy);
+  ctx.strokeStyle=P.navy;ctx.lineWidth=1.8*k;ctx.lineCap='round';
+  ctx.beginPath();ctx.moveTo(c.tipX,c.tipY+dy);ctx.quadraticCurveTo(c.tipX,c.tipY+dy-L.cw*0.012,wx,wy);ctx.stroke();
+  if(!c.lit&&c.smokeT>1.8){ctx.fillStyle=`rgba(239,75,60,${Math.min(1,c.smokeT-1.8)})`;ctx.beginPath();ctx.arc(wx,wy,2*k,0,7);ctx.fill();}
+}
+function flamePath(x,y,r,tx,ty,mx,fh){
+  ctx.beginPath();ctx.moveTo(tx,ty);
+  ctx.bezierCurveTo(mx+r*1.35,y-fh*0.45,x+r,y+r*0.15,x,y+r*0.6);
+  ctx.bezierCurveTo(x-r,y+r*0.15,mx-r*1.35,y-fh*0.45,tx,ty);ctx.closePath();
+}
+function drawFlame(c,dy){
+  const s=c.size;if(s<0.02)return;
+  const [wx,wy]=wickTop(c,dy),cw=L.cw;
+  const r=cw*0.032*s,x=wx,y=wy-r*0.2;
+  const fh=cw*0.13*s*(1+c.fl)*c.stretch,lean=c.lean;
+  const tx=x+lean*fh*0.95,ty=y-fh*(1-Math.min(0.6,Math.abs(lean)*0.4)),mx=x+lean*fh*0.4;
+  // soft light around the flame
+  ctx.globalCompositeOperation='lighter';
+  const hx=mx,hy=y-fh*0.35,hr=cw*0.2*s;
+  const g=ctx.createRadialGradient(hx,hy,0,hx,hy,hr);
+  g.addColorStop(0,`rgba(255,200,90,${0.35*s})`);g.addColorStop(1,'rgba(255,120,40,0)');
+  ctx.fillStyle=g;ctx.beginPath();ctx.arc(hx,hy,hr,0,7);ctx.fill();
+  ctx.globalCompositeOperation='source-over';
+  // flat printed flame: red-orange outside, yellow, cream core + a couple of ink lines
+  flamePath(x,y,r,tx,ty,mx,fh);ctx.fillStyle=P.red;ctx.fill();
+  flamePath(x,y+r*0.05,r*0.72,x+(tx-x)*0.8,y+(ty-y)*0.8,x+(mx-x)*0.75,fh*0.8);ctx.fillStyle=P.yellow;ctx.fill();
+  flamePath(x,y+r*0.15,r*0.38,x+(tx-x)*0.45,y+(ty-y)*0.45,x+(mx-x)*0.4,fh*0.45);ctx.fillStyle='#fff6dc';ctx.fill();
+  ctx.strokeStyle=P.red;ctx.lineWidth=1.2*k;ctx.lineCap='round';
+  ctx.beginPath();ctx.moveTo(x-r*0.25,y-fh*0.05);ctx.quadraticCurveTo(x-r*0.3+lean*fh*0.1,y-fh*0.3,x+lean*fh*0.35-r*0.1,y-fh*0.55);ctx.stroke();
+  // little rays while calm
+  const ra=s*(1-wind)*Math.min(1,glow*1.2);
+  if(ra>0.05){ctx.strokeStyle=P.yellow;ctx.lineWidth=2.6*k;
+    for(const [ang,i] of [[-2.6,0],[-2.0,1],[-1.1,2],[-0.5,3]]){const pulse=0.55+0.45*Math.sin(t*2.4+i*1.7+c.p);
+      const r1=cw*0.11+pulse*cw*0.01,r2=r1+cw*0.04*pulse,ox=x,oy=y-fh*0.45;
+      ctx.globalAlpha=ra*pulse;ctx.beginPath();ctx.moveTo(ox+Math.cos(ang)*r1,oy+Math.sin(ang)*r1);ctx.lineTo(ox+Math.cos(ang)*r2,oy+Math.sin(ang)*r2);ctx.stroke();}
+    ctx.globalAlpha=1;}
+}
+function lighting(dy){
+  const I=Math.max(0,Math.min(1.1,glow*(1+flick*0.6)));
+  const lx=L.cx+CANDLES.reduce((a,c)=>a+c.lean,0)/N*L.cw*0.05, ly=L.top+dy-L.cw*0.42;
+  const R=Math.max(W,H)*(0.58+0.3*I);
+  const amb=[44,30,56].map((v,i)=>Math.round(v+([238,216,228][i]-v)*party*0.9));
+  const c=(rgb,f)=>`rgb(${rgb.map((v,i)=>Math.round(amb[i]+(v-amb[i])*Math.min(1,f))).join(',')})`;
+  const g=ctx.createRadialGradient(lx,ly,0,lx,ly,R);
+  g.addColorStop(0,c([255,252,246],I));g.addColorStop(0.2,c([252,242,230],I));
+  g.addColorStop(0.45,c([214,190,192],I));g.addColorStop(0.75,c([120,95,110],I));g.addColorStop(1,c(amb,1));
+  ctx.globalCompositeOperation='multiply';ctx.fillStyle=g;ctx.fillRect(-60,-60,W+120,H+120);
+  ctx.globalCompositeOperation='lighter';
+  const b=ctx.createRadialGradient(lx,ly,0,lx,ly,L.cw*0.9);
+  b.addColorStop(0,`rgba(255,150,70,${0.16*I})`);b.addColorStop(1,'rgba(255,150,70,0)');
+  ctx.fillStyle=b;ctx.fillRect(0,0,W,H);
+  ctx.globalCompositeOperation='source-over';
+}
+
+// ============================================================ particles & events
+function puff(c,n,dy){const [wx,wy]=wickTop(c,dy);for(let i=0;i<n;i++)smoke.push({x:wx,y:wy,vx:rnd(-8,8)*k,vy:rnd(-50,-25)*k,r:L.cw*rnd(0.01,0.02),age:0,life:rnd(1.8,3)});}
+function spark(c,dy){const [wx,wy]=wickTop(c,dy);for(let i=0;i<14;i++)sparks.push({x:wx,y:wy,vx:rnd(-80,80)*k,vy:rnd(-140,-30)*k,age:0,life:rnd(0.3,0.7)});}
+function light(c){c.lit=true;c.health=1;c.size=0;c.smokeT=0;spark(c,0);}
+function celebrate(){
+  document.getElementById('cap').textContent=WISHES[wish]||'';
+  document.getElementById('msg').classList.add('show');
+  const cols=['#fd6558','#89bafd','#fe92b6','#34bea7','#fdd343'];
+  if(wish!=='rich')for(let i=0;i<110;i++)confetti.push({x:rnd(0,W),y:rnd(-H*0.6,-10),vy:rnd(70,150)*k,vx:rnd(-25,25)*k,rot:rnd(0,6),vr:rnd(-5,5),ph:rnd(0,6),c:cols[(Math.random()*5)|0]});
+}
+function relightAll(){
+  relighting=true;document.getElementById('msg').classList.remove('show');
+  const base=twist?1300:500;if(twist&&twist.end==null)twist.end=0;partyTarget=0;
+  const out=CANDLES.filter(c=>!c.lit);if(!out.length){relighting=false;showWishButton();return;}
+  out.forEach((c,j)=>setTimeout(()=>{if(!blowing)light(c);if(j===out.length-1){relighting=false;celebrated=false;setTimeout(showWishButton,600);}},base+j*450));
+}
+
+// ============================================================ the surprise after the wish
+const WISHES={rich:'Rich in sprinkles.',young:"Okay. You're 1 again.",cake:'Careful what you wish for.'};
+const PALETTE=['#ef4b3c','#f59ac8','#8f97e6','#2a9d7c','#f7cf3d','#fbf3e2'];
+function startTwist(){
+  if(!wish)wish=['rich','young','cake'][(Math.random()*3)|0];
+  twist={type:wish,t:0,end:null,hit:false};partyTarget=1;flow='twist';
+  if(wish==='rich')for(let i=0;i<46;i++)coins.push({x:rnd(0.06,0.94)*W,y:-rnd(20,H*0.7),vy:rnd(170,260)*k,spin:rnd(0,6),vs:rnd(5,9),
+    r:rnd(8,12)*k,morph:rnd(0.25,0.62)*H});
+  const capAt=wish==='cake'?1900:wish==='young'?2700:2300;
+  setTimeout(celebrate,capAt);
+  setTimeout(()=>{flow='again';$('wishBtn').textContent='Make another wish';$('wishBtn').classList.add('on');},capAt+3500);
+}
+const ti=1.0; // "more cake": moment of impact
+function squash(){if(!twist||twist.type!=='cake')return 1;const u=twist.t-ti;let sq=u<0?1:0.55+0.45*Math.exp(-7*u)*Math.cos(14*u);
+  if(twist.end!=null)sq+=(1-sq)*Math.min(1,twist.end);return sq;}
+function giantY(){const sq=squash(),landing=L.footY-(L.footY-L.top+L.ry)*sq+L.ry*0.2;
+  let y=twist.t<ti?-H*0.5+(landing+H*0.5)*Math.pow(twist.t/ti,2):landing;
+  if(twist.end!=null)y-=Math.pow(Math.min(1,twist.end),2)*H*1.4;return y;}
+function updateTwist(dt){
+  if(!twist)return;twist.t+=dt;if(twist.end!=null){twist.end+=dt;if(twist.end>1.2){twist=null;return;}}
+  if(twist.type==='cake'&&!twist.hit&&twist.t>=ti){twist.hit=true;
+    for(let i=0;i<22;i++){const a=rnd(Math.PI,Math.PI*2);smoke.push({x:L.cx+Math.cos(a)*L.rx*rnd(0.6,1.2),y:L.footY-(L.footY-L.top)*0.55,
+      vx:Math.cos(a)*rnd(40,120)*k,vy:Math.sin(a)*rnd(20,70)*k,r:L.cw*rnd(0.03,0.06),age:0,life:rnd(0.8,1.4),cream:true});}}
+}
+function shake(){if(!twist||twist.type!=='cake'||!twist.hit)return [0,0];const u=twist.t-ti;if(u>0.45)return [0,0];
+  const a=(1-u/0.45)*9*k;return [rnd(-a,a),rnd(-a,a)];}
+function drawCakeLayers(){
+  ctx.drawImage(spr,0,0,W,H);
+  CANDLES.forEach((c,i)=>{if(c.sink>=c.h+c.w)return;
+    ctx.save();ctx.beginPath();ctx.rect(-10,-H,W+20,c.y+c.w*0.3+H);ctx.clip();   // hide what has sunk into the cake
+    ctx.drawImage(candleC[i].c,0,c.sink,W,H);ctx.restore();});
+  if(twist&&twist.type==='young')drawTiny();
+  ctx.drawImage(sprF,0,0,W,H);
+}
+const tiny={stripe:'#f59ac8',p:7,lean:0,fl:0,stretch:1,size:0,lit:false,rise:0,sink:0,x:0,y:0,w:0,h:0,tipX:0,tipY:0};
+function sinkCandles(){
+  const young=twist&&twist.type==='young';
+  CANDLES.forEach((c,i)=>{
+    let e=young?Math.min(1,Math.max(0,(twist.t-0.3-i*0.28)/0.7)):0;
+    if(young&&twist.end!=null)e*=Math.max(0,1-twist.end/0.9);
+    c.sink=e*e*(c.h+c.w*1.2);});
+  if(young){
+    let r=Math.min(1,Math.max(0,(twist.t-1.5)/0.6));r=r>0?easeBack(r):0;
+    if(twist.end!=null)r*=Math.max(0,1-twist.end/0.5);
+    tiny.rise=r;tiny.w=L.cw*0.045;tiny.h=L.cw*0.13;tiny.x=L.cx;tiny.y=L.top-L.ry*0.05;
+    tiny.tipX=tiny.x;tiny.tipY=tiny.y-tiny.h*r;
+    const wantLit=twist.t>2.2&&twist.end==null;
+    if(wantLit&&!tiny.lit){tiny.lit=true;tiny.size=0;spark(tiny,0);}
+    if(!wantLit)tiny.lit=false;
+    tiny.size+=((tiny.lit?1:0)-tiny.size)*0.15;
+    tiny.fl=Math.sin(t*11)*0.05+(Math.random()-0.5)*0.04;tiny.lean+=(Math.sin(t*2.1)*0.04-tiny.lean)*0.2;
+  }else{tiny.rise=0;tiny.lit=false;tiny.size=0;}
+}
+function drawTiny(){
+  if(tiny.rise<=0.01)return;
+  const off=tiny.h*(1-tiny.rise);
+  ctx.save();ctx.beginPath();ctx.rect(-10,-H,W+20,tiny.y+tiny.w*0.3+H);ctx.clip();ctx.translate(0,off);
+  drawCandle(ctx,{x:tiny.x,y:tiny.y,w:tiny.w,h:tiny.h,stripe:tiny.stripe});ctx.restore();
+}
+
+
+// ============================================================ update / draw
+function cakeDy(){
+  if(stage==='landing')return H;
+  if(stage==='entering'){const p=Math.max(0,Math.min(1,stageT/2.6));return (1-easeBack(p))*H*0.85;}
+  return 0;
+}
+function update(dt){
+  t+=dt;stageT+=dt;
+  if(stage==='entering'&&stageT>2.6){stage='live';stageT=0;setTimeout(showWishes,300);}
+  const live=stage==='live';
+  wind+=((blowing&&live?1:0)-wind)*Math.min(1,dt*(blowing?4.5:1.4));
+  const w=wind*(0.85+0.15*Math.sin(t*3.3)+0.08*Math.sin(t*8.1));
+  const dy=cakeDy();
+  flick=0;
+  for(const c of CANDLES){
+    const target=DIR[0]*w*(0.55+0.45*c.vuln)+Math.sin(t*2.1+c.p)*0.04+(w>0.05?(Math.sin(t*27+c.p)*0.18+Math.sin(t*41+c.p*3)*0.1)*w:0);
+    c.lean+=(target-c.lean)*Math.min(1,dt*12);
+    c.fl=Math.sin(t*11+c.p)*0.05+Math.sin(t*23.7+c.p*2)*0.04+(Math.random()-0.5)*(0.04+0.35*w);
+    flick+=c.fl/N;
+    c.stretch=1-DIR[1]*w*0.35-w*0.15;
+    if(c.lit){
+      if(w>0.3)c.health-=dt*w*c.vuln*BURN_RATE;else c.health=Math.min(1,c.health+dt*0.3);
+      let sT=1-w*0.25;if(c.health<0.35)sT*=0.35+0.65*Math.random();
+      c.size+=(sT-c.size)*Math.min(1,dt*(c.size<0.3?5:10));
+      if(c.health<=0){c.lit=false;c.smokeT=3;puff(c,8,dy);}
+    }else{c.size=Math.max(0,c.size-dt*7);
+      if(c.smokeT>0){c.smokeT-=dt;if(Math.random()<dt*28*(c.smokeT/3))puff(c,1,dy);}}
+  }
+  for(let i=smoke.length-1;i>=0;i--){const p=smoke[i];p.age+=dt;if(p.age>p.life){smoke.splice(i,1);continue;}
+    p.vx+=(DIR[0]*wind*170*k-p.vx)*dt*2;p.vy+=((-40+DIR[1]*wind*120)*k-p.vy)*dt*1.5;p.x+=p.vx*dt;p.y+=p.vy*dt;p.r+=dt*9*k;}
+  if(w>0.1&&Math.random()<dt*35*w){const hz=DIR[0]!==0,len=rnd(50,140)*k,sp=rnd(500,850)*k;
+    streaks.push(hz?{x:DIR[0]>0?-len:W+len,y:rnd(H*0.1,H*0.8),vx:DIR[0]*sp,vy:0,len,b:rnd(-1,1)}:{x:rnd(0,W),y:DIR[1]>0?-len:H+len,vx:0,vy:DIR[1]*sp,len,b:rnd(-1,1)});}
+  for(let i=streaks.length-1;i>=0;i--){const s=streaks[i];s.x+=s.vx*dt;s.y+=s.vy*dt;if(s.x<-300||s.x>W+300||s.y<-300||s.y>H+300)streaks.splice(i,1);}
+  for(let i=sparks.length-1;i>=0;i--){const p=sparks[i];p.age+=dt;if(p.age>p.life){sparks.splice(i,1);continue;}p.vy+=300*k*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;}
+  for(let i=confetti.length-1;i>=0;i--){const p=confetti[i];p.y+=p.vy*dt;p.x+=(p.vx+Math.sin(t*2+p.ph)*30*k)*dt;p.rot+=p.vr*dt;if(p.y>H+30)confetti.splice(i,1);}
+  updateTwist(dt);sinkCandles();party+=(partyTarget-party)*Math.min(1,dt*1.6);
+  for(let i=coins.length-1;i>=0;i--){const c=coins[i];c.y+=c.vy*dt;c.spin+=c.vs*dt;
+    if(c.y>c.morph){coins.splice(i,1);   // the coin turns into a sprinkle
+      confetti.push({x:c.x,y:c.y,vy:c.vy*0.55,vx:rnd(-20,20)*k,rot:rnd(0,6),vr:rnd(-6,6),ph:rnd(0,6),c:PALETTE[(Math.random()*PALETTE.length)|0]});
+      for(let j=0;j<5;j++)sparks.push({x:c.x,y:c.y,vx:rnd(-60,60)*k,vy:rnd(-80,-10)*k,age:0,life:rnd(0.2,0.4)});}}
+  const litPower=CANDLES.reduce((a,c)=>a+(c.lit?c.size:0),0)/N;
+  glow+=(litPower-glow)*Math.min(1,dt*3);
+  if(live){
+    const lit=CANDLES.filter(c=>c.lit).length;
+    if(lit===0&&!celebrated&&flow==='blowing'){celebrated=true;hideWishUI();setTimeout(startTwist,600);}
+  }
+}
+function draw(){
+  const dy=cakeDy(),[shx,shy]=shake();
+  ctx.setTransform(DPR,0,0,DPR,0,0);ctx.translate(shx,shy);
+  ctx.drawImage(bg,-2,-2,W+4,H+4);
+  if(twist&&twist.type==='cake'){
+    const sq=squash();ctx.save();ctx.translate(0,L.footY);ctx.scale(1,sq);ctx.translate(0,-L.footY);drawCakeLayers();ctx.restore();
+    const G=1.7,gy=giantY();ctx.save();ctx.translate(L.cx,gy);ctx.scale(G,G);ctx.translate(-L.cx,-L.footY);drawCakeLayers();ctx.restore();
+  }else if(dy<H){ctx.save();ctx.translate(0,dy);drawCakeLayers();ctx.restore();}
+  lighting(dy);
+  for(const p of smoke){const a=(p.cream?0.9:0.28)*(1-p.age/p.life);const g=ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,p.r);
+    const col=p.cream?'251,243,226':'210,200,205';
+    g.addColorStop(0,`rgba(${col},${a})`);g.addColorStop(p.cream?0.7:0,`rgba(${col},${p.cream?a:a})`);g.addColorStop(1,`rgba(${col},0)`);ctx.fillStyle=g;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,7);ctx.fill();}
+  const hideCandles=twist&&twist.type==='cake'&&(twist.end==null||twist.end<1);
+  if(twist&&twist.type==='young'&&tiny.rise>0.95){drawWick(tiny,0);drawFlame(tiny,0);}
+  if(dy<H&&!hideCandles){CANDLES.forEach(c=>drawWick(c,dy));CANDLES.forEach(c=>drawFlame(c,dy));}
+  ctx.globalCompositeOperation='lighter';
+  for(const p of sparks){ctx.fillStyle=`rgba(255,200,110,${1-p.age/p.life})`;ctx.beginPath();ctx.arc(p.x,p.y,2*k,0,7);ctx.fill();}
+  ctx.globalCompositeOperation='source-over';
+  ctx.lineCap='round';ctx.lineWidth=2.2*k;
+  for(const s of streaks){const n=Math.hypot(s.vx,s.vy)||1,ux=s.vx/n,uy=s.vy/n,x2=s.x-ux*s.len,y2=s.y-uy*s.len,
+    mx=(s.x+x2)/2-uy*s.b*8*k,my=(s.y+y2)/2+ux*s.b*8*k;
+    ctx.strokeStyle=`rgba(255,240,220,${0.22*wind})`;ctx.beginPath();ctx.moveTo(s.x,s.y);ctx.quadraticCurveTo(mx,my,x2,y2);ctx.stroke();}
+  for(const c of coins){const fx=Math.abs(Math.cos(c.spin));
+    ctx.fillStyle='#d99a1e';ctx.beginPath();ctx.ellipse(c.x+1.5*k,c.y+1.5*k,c.r*Math.max(.15,fx),c.r,0,0,7);ctx.fill();
+    ctx.fillStyle='#f7cf3d';ctx.beginPath();ctx.ellipse(c.x,c.y,c.r*Math.max(.15,fx),c.r,0,0,7);ctx.fill();
+    if(fx>0.4){ctx.strokeStyle='#d99a1e';ctx.lineWidth=1.4*k;ctx.beginPath();ctx.ellipse(c.x,c.y,c.r*0.62*fx,c.r*0.62,0,0,7);ctx.stroke();}}
+  ctx.lineWidth=5.5*k;
+  for(const p of confetti){const d=8.5*k;ctx.strokeStyle=p.c;ctx.beginPath();ctx.moveTo(p.x-Math.cos(p.rot)*d,p.y-Math.sin(p.rot)*d);ctx.lineTo(p.x+Math.cos(p.rot)*d,p.y+Math.sin(p.rot)*d);ctx.stroke();}
+}
+let last=performance.now();
+function frame(now){const dt=Math.min(0.05,(now-last)/1000);last=now;update(dt);draw();requestAnimationFrame(frame);}
+
+// ============================================================ public API
+window.Cake={
+  start(){if(stage!=='landing')return;stage='entering';stageT=-1.0;document.getElementById('landing').classList.add('gone');document.getElementById('intro').classList.add('gone');},
+  blow(){if(stage!=='live')return;blowing=true;clearTimeout(blowTimer);blowTimer=setTimeout(()=>{blowing=false;},SAFETY_CALM);},
+  calm(){blowing=false;clearTimeout(blowTimer);},
+  relight(){relightAll();},
+  get stage(){return stage;}
+};
+addEventListener('resize',layout);addEventListener('orientationchange',()=>setTimeout(layout,250));
+layout();requestAnimationFrame(frame);
+
+// ============================================================ the wish story
+// opening screen → "Make your wish" (choose 1 of 3) → the candles light → "Place your phone on the stand"
+// (a pause) → "Press the button" → the visitor presses the PHYSICAL button → the station runs the fan and
+// sends BLOW → the candles go out → surprise → "Happy birthday!" → "Make another wish"
+const PLACE_TIME=6;            // seconds the "place your phone" screen stays before "press the button"
+let flow='idle', wish=null, sendFan=null, placeT=null;
+const $=id=>document.getElementById(id);
+document.documentElement.style.setProperty('--place',PLACE_TIME+'s');
+function hideWishUI(){$('wishBtn').classList.remove('on');$('wishes').classList.remove('on');}
+function guide(id){['gPlace','gPress'].forEach(g=>$(g).classList.toggle('on',g===id));}
+function showWishes(){if(stage!=='live')return;flow='choosing';wish=null;$('wishBtn').classList.remove('on');$('wishes').classList.add('on');}
+// "Make another wish": back to the choice, the surprise clears away
+$('wishBtn').onclick=()=>{if(flow!=='again')return;
+  $('msg').classList.remove('show');if(twist&&twist.end==null)twist.end=0;partyTarget=0;
+  $('wishBtn').classList.remove('on');setTimeout(showWishes,900);};
+document.querySelectorAll('.wish').forEach(b=>b.onclick=()=>{if(flow!=='choosing')return;
+  wish=b.dataset.w;flow='lighting';hideWishUI();celebrated=false;
+  CANDLES.forEach((c,i)=>setTimeout(()=>light(c),400+i*550));          // the candles light, one by one
+  setTimeout(()=>{if(flow!=='lighting')return;flow='placing';guide('gPlace');
+    clearTimeout(placeT);placeT=setTimeout(()=>{if(flow==='placing'){flow='press';guide('gPress');}},PLACE_TIME*1000);},
+    400+N*550+600);});
+function onBlow(){
+  if(stage!=='live')return;
+  // the fan always blows; the phone only reacts once its candles are lit
+  if(!['lighting','placing','press'].includes(flow)||!CANDLES.some(c=>c.lit))return;
+  clearTimeout(placeT);guide(null);flow='blowing';Cake.blow();
+}
+function onDone(){Cake.calm();
+  // if a short gust left a candle burning, finish it off so the story always completes
+  setTimeout(()=>{if(flow==='blowing')CANDLES.forEach(c=>{if(c.lit)c.health=0;});},1500);}
+
+// ============================================================ intro (opening screen) colours
+// random on every visit; force one with ?intro=1 … 4 in the address
+const INTRO={1:['#f4ecd8','#17694a','#ef4b3c','#f59ac8','#2b2f6b','#ef4b3c'],   // paper / green / red
+             2:['#f59ac8','#2b2f6b','#fbf3e2','#fbf3e2','#2b2f6b','#ef4b3c'],   // pink / navy / cream
+             3:['#17694a','#f4ecd8','#f59ac8','#f59ac8','#2b2f6b','#f7cf3d'],   // green / cream / pink
+             4:['#8f97e6','#fbf3e2','#f7cf3d','#f7cf3d','#2b2f6b','#ef4b3c']};  // lilac / cream / yellow
+{// each time the page opens it picks one of the four at random (never the same one twice in a row)
+ let pick=Q.get('intro');
+ if(!INTRO[pick]){let prev=null;try{prev=sessionStorage.getItem('cakeIntro')||localStorage.getItem('cakeIntro');}catch(e){}
+   const keys=Object.keys(INTRO).filter(x=>x!==prev);pick=keys[(Math.random()*keys.length)|0];
+   try{localStorage.setItem('cakeIntro',pick);}catch(e){}}
+ const th=INTRO[pick],r=document.documentElement.style;
+ ['--ibg','--ink','--acc','--btn','--btxt','--bsh'].forEach((v,i)=>r.setProperty(v,th[i]));
+ const c=document.createElement('canvas');c.width=c.height=300;const g=c.getContext('2d');
+ const im=g.createImageData(300,300);
+ for(let i=0;i<im.data.length;i+=4){const q=Math.random();if(q<0.07){im.data[i]=255;im.data[i+1]=255;im.data[i+2]=250;im.data[i+3]=50;}
+   else if(q<0.12){im.data[i]=30;im.data[i+1]=20;im.data[i+2]=40;im.data[i+3]=22;}}
+ g.putImageData(im,0,0);
+ for(let i=0;i<55;i++){g.fillStyle=['#7f9b4b','#ef4b3c','#f7cf3d','#17694a'][i%4];g.globalAlpha=.6;g.beginPath();g.arc(Math.random()*300,Math.random()*300,Math.random()*1.3+0.5,0,7);g.fill();}
+ document.getElementById('intro').style.backgroundImage=`url(${c.toDataURL()})`;}
+
+// ============================================================ start button, screen awake
+let wakeLock=null;
+async function keepAwake(){try{wakeLock=await navigator.wakeLock?.request('screen');}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&stage!=='landing')keepAwake();});
+document.getElementById('start').onclick=()=>{keepAwake();Cake.start();};
+
+// ============================================================ Ably: listen for BLOW / DONE
+// status panel: hidden by default. Tap the MIDDLE CANDLE to show / hide it.
+// Tap the panel itself to make it smaller.  ?status = shown from the start,  ?clean = never shown.
+const stEl=document.getElementById('status');
+if(Q.has('status')&&!Q.has('clean'))stEl.classList.remove('hidden');
+stEl.onclick=()=>stEl.classList.toggle('mini');
+addEventListener('pointerdown',e=>{
+  if(Q.has('clean')||stage==='landing'||e.target.closest('#status,button'))return;
+  const c=CANDLES[1],dy=cakeDy();
+  if(Math.abs(e.clientX-c.x)<c.w*1.8&&e.clientY>c.tipY+dy-L.cw*0.2&&e.clientY<c.y+dy+c.w)stEl.classList.toggle('hidden');
+});
+const S={ably:'connecting', usb:null, statusAt:0, lastCmd:null, lastAt:0};
+const ago=ms=>{const s=Math.round(ms/1000);return s<60?`${s}s ago`:`${Math.round(s/60)} min ago`;};
+function setDot(ids,c){for(const id of ids)document.getElementById(id).className=c;}
+function renderStatus(){
+  const now=Date.now();
+  const a={connected:['ok','connected'],connecting:['warn','connecting…'],disconnected:['warn','reconnecting…'],
+    suspended:['bad','offline — check internet'],failed:['bad','failed — check the key'],demo:['','demo mode (no Ably)']}[S.ably]||['bad',S.ably];
+  setDot(['sAbly','sAbly2'],a[0]);document.getElementById('sAblyT').textContent='Internet (Ably): '+a[1];
+  let b;
+  if(S.ably==='demo')b=['','micro:bit: demo mode'];
+  else if(!S.statusAt||now-S.statusAt>25000)b=['bad','micro:bit: no word from the laptop gateway page'];
+  else if(S.usb==='ready')b=['ok','micro:bit: ready'];
+  else if(S.usb==='noreply')b=['warn','micro:bit: plugged in, not answering'];
+  else b=['bad','micro:bit: not plugged into the laptop'];
+  setDot(['sBit','sBit2'],b[0]);document.getElementById('sBitT').textContent=b[1];
+  document.getElementById('sSum').textContent=(a[0]==='ok'&&b[0]==='ok')?'all connected':(a[0]!=='ok'?'Ably: '+a[1]:b[1]);
+  document.getElementById('sLast').textContent=S.lastCmd?`last from micro:bit: ${S.lastCmd} · ${ago(now-S.lastAt)}`:'nothing received yet';
+}
+setInterval(renderStatus,1000);
+function gotCmd(cmd){
+  S.lastCmd=cmd;S.lastAt=Date.now();renderStatus();
+  const p=document.getElementById('sLastP');p.classList.add('flash');setTimeout(()=>p.classList.remove('flash'),900);
+  if(cmd==='BLOW')onBlow();else if(cmd==='DONE')onDone();
+}
+if(Q.has('sim')){
+  // inside simulator.html: the "hardware" is simulated by the page around this one
+  S.ably='demo';
+  sendFan=w=>parent.postMessage({cake:'fan',wish:w},'*');
+  addEventListener('message',e=>{if(e.data&&e.data.cake==='cmd')gotCmd(e.data.cmd);});
+}else if(DEMO||!window.AblyPubSub||ABLY_KEY.startsWith('PASTE')){
+  S.ably='demo';
+  document.getElementById('demo').style.display='flex';
+  document.getElementById('bBlow').onclick=()=>gotCmd('BLOW');
+  document.getElementById('bDone').onclick=()=>gotCmd('DONE');
+}else{
+  let id=null;try{id=localStorage.getItem('cakeVisitorId');if(!id){id='phone-'+Math.random().toString(36).slice(2,10);localStorage.setItem('cakeVisitorId',id);}}catch(e){id='phone-'+Math.random().toString(36).slice(2,10);}
+  const client=AblyPubSub.createClient({key:ABLY_KEY,clientId:id});
+  client.connection.on(s=>{S.ably=s.current;renderStatus();});
+  const ch=client.channels.get(CHANNEL);
+  ch.subscribe('cmd',m=>gotCmd(m.data));
+  sendFan=w=>{ch.publish('fan',w).then(()=>{S.lastCmd='asked for the fan';S.lastAt=Date.now();renderStatus();})
+    .catch(e=>{S.lastCmd='could not ask for the fan: '+(e.message||e);S.lastAt=Date.now();renderStatus();});};
+  ch.subscribe('status',m=>{S.statusAt=Date.now();S.usb=m.data&&m.data.usb;renderStatus();});
+}
+renderStatus();
+window.__cakeStatus=S;
+addEventListener('keydown',e=>{if(e.key==='b')Cake.blow();if(e.key==='d')Cake.calm();if(e.key===' ')Cake.start();});
+})();
+</script>
+</body>
+</html>
